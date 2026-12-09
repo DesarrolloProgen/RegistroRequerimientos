@@ -1,10 +1,14 @@
 window.addEventListener("load", function () {
   /* ---------------------Declaración de Variables ------------------------------ */
-  // Backend propio (Azure Functions en /api). El token de PROGEN nunca llega al navegador.
-  const API = "/api/pqrs";
+  // API pública del formulario en PROGEN Conecta (js/config.js).
+  const API = PQRS_API_URL;
   const PLACEHOLDER = "Selecciona una opción";
-  // Identificador del envío: se conserva en los reintentos para que la PQRS no se duplique.
-  let codigoApp = nuevoCodigoApp();
+  // El token del formulario vale 4 h; se renueva antes de que venza.
+  const RENOVAR_TOKEN_MS = 3.5 * 60 * 60 * 1000;
+  // Token del formulario (GET /formulario) y cuándo llegó. Se conserva en los
+  // reintentos: con el mismo token Conecta no duplica la PQRS.
+  let tokenFormulario = null;
+  let tokenFormularioEn = 0;
 
   // Listas del catálogo y los selects que alimentan
   const listasCatalogo = {
@@ -44,7 +48,6 @@ window.addEventListener("load", function () {
 
   fecha_compra.max = fechaHoy();
   cargarCatalogo();
-  obtenerDatos();
 
   /*-------------------------------------------------------------------------------------------- */
   /*                                  Configurar la Petición                                     */
@@ -65,6 +68,15 @@ window.addEventListener("load", function () {
     cargando();
     buttonSubmit.disabled = true;
     try {
+      if (!tokenFormulario || Date.now() - tokenFormularioEn > RENOVAR_TOKEN_MS) {
+        await cargarCatalogo();
+      }
+      if (!tokenFormulario) {
+        mostrarError(
+          "No fue posible conectar con el servidor. Revise su conexión e intente nuevamente.",
+        );
+        return false;
+      }
       await radicar(construirPqrs(), archivos);
     } finally {
       buttonSubmit.disabled = false;
@@ -89,7 +101,8 @@ window.addEventListener("load", function () {
       document.getElementById("divLineaComercial").style.display !== "none";
 
     return {
-      codigoApp: codigoApp,
+      token: tokenFormulario,
+      sitioWeb: document.getElementById("sitioWeb").value,
       categoria: c_requerimiento.value,
       tipoCliente: tipo_cliente.value,
       tipoIdentificacion: ID.value,
@@ -151,8 +164,19 @@ window.addEventListener("load", function () {
 
     if (response.status === 400) {
       mostrarErroresCampos(cuerpo);
-      // La lista cambió en el portal de PROGEN: se recarga el catálogo.
-      if (cuerpo.catalogoCambio) cargarCatalogo();
+      const mensajes = [cuerpo.message].concat(
+        (Array.isArray(cuerpo.details) ? cuerpo.details : []).map((d) => d.message),
+      );
+      // Una lista cambió en el portal o el formulario venció: se recarga (y con él, el token).
+      if (
+        mensajes.some(
+          (m) =>
+            typeof m === "string" &&
+            (m.includes("no es una opción válida") || m.includes("venció")),
+        )
+      ) {
+        cargarCatalogo();
+      }
       return;
     }
     if (response.status !== 201 && response.status !== 200) {
@@ -164,14 +188,12 @@ window.addEventListener("load", function () {
       return;
     }
 
-    // Radicada (201) o ya existía con este codigoApp (200): en ambos casos es éxito.
-    const fallidos = await subirArchivos(
-      cuerpo.numero,
-      cuerpo.claveAdjuntos,
-      archivos,
-    );
+    // Radicada (201) o ya la había radicado este formulario (200): en ambos casos es éxito.
+    const fallidos = await subirArchivos(cuerpo.numero, cuerpo.token, archivos);
     mostrarExito(cuerpo.numero, pqrs.clienteCorreo, fallidos);
-    codigoApp = nuevoCodigoApp();
+    // Un token radica una sola PQRS: para la siguiente se pide otro.
+    tokenFormulario = null;
+    cargarCatalogo();
     form.reset();
     $(".custom-file-label").each(function (i) {
       $(this).removeClass("selected").html("Selecciona Archivo No." + (i + 1));
@@ -179,37 +201,53 @@ window.addEventListener("load", function () {
   }
 
   // Sube los archivos uno a uno. Devuelve los que fallaron.
-  async function subirArchivos(numero, claveAdjuntos, archivos) {
+  async function subirArchivos(numero, tokenPqrs, archivos) {
     const fallidos = [];
     for (let i = 0; i < archivos.length; i++) {
       const archivo = archivos[i];
       cargando("Adjuntando archivo " + (i + 1) + " de " + archivos.length + "...");
       try {
-        const response = await fetch(
-          API + "/" + encodeURIComponent(numero) + "/adjuntos",
-          {
-            method: "POST",
-            headers: {
-              "Content-Type": archivo.type,
-              "X-Nombre-Archivo": encodeURIComponent(archivo.name),
-              "X-Clave-Adjuntos": claveAdjuntos,
-            },
-            body: archivo,
-          },
-        );
-        if (!response.ok) {
-          const cuerpo = await response.json().catch(() => ({}));
-          fallidos.push({
-            nombre: archivo.name,
-            motivo: cuerpo.message || "Error " + response.status,
-          });
-        }
+        await subirArchivo(numero, tokenPqrs, archivo);
       } catch (err) {
         console.error(err);
-        fallidos.push({ nombre: archivo.name, motivo: "Sin conexión" });
+        fallidos.push({ nombre: archivo.name, motivo: err.motivo || "Sin conexión" });
       }
     }
     return fallidos;
+  }
+
+  // Los 3 pasos de Conecta: pedir la subida, enviar el archivo y confirmar.
+  async function subirArchivo(numero, tokenPqrs, archivo) {
+    const base = API + "/" + encodeURIComponent(numero) + "/adjuntos";
+    const pedido = await llamar(base, tokenPqrs, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        nombre: archivo.name,
+        tipoContenido: archivo.type,
+        tamano: archivo.size,
+      }),
+    });
+    const ruta = base + "/" + encodeURIComponent(pedido.adjuntoId);
+    await llamar(ruta + "/archivo", tokenPqrs, {
+      method: "PUT",
+      headers: { "Content-Type": archivo.type },
+      body: archivo,
+    });
+    await llamar(ruta + "/confirmar", tokenPqrs, { method: "POST" });
+  }
+
+  // fetch con el token de la PQRS; un error lleva el mensaje de Conecta en `motivo`.
+  async function llamar(url, tokenPqrs, opciones) {
+    opciones.headers = Object.assign({}, opciones.headers, { "X-Pqrs-Token": tokenPqrs });
+    const response = await fetch(url, opciones);
+    const cuerpo = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const error = new Error("Adjunto: " + response.status);
+      error.motivo = cuerpo.message || "Error " + response.status;
+      throw error;
+    }
+    return cuerpo;
   }
 
   function mostrarExito(numero, correoCliente, fallidos) {
@@ -252,24 +290,21 @@ window.addEventListener("load", function () {
     );
   }
 
-  function nuevoCodigoApp() {
-    const bytes = crypto.getRandomValues(new Uint8Array(16));
-    return (
-      "WEB-" + Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("")
-    );
-  }
-
   /*-------------------------------------------------------------------------------------------- */
   /*                          Listas del formulario (catálogo de PROGEN)                         */
   /*-------------------------------------------------------------------------------------------- */
 
+  // GET /formulario: listas, límites de adjuntos, departamentos, países y el token para radicar.
   async function cargarCatalogo() {
     try {
-      const response = await fetch(API + "/catalogo");
-      if (!response.ok) throw new Error("Catálogo: " + response.status);
+      const response = await fetch(API + "/formulario");
+      if (!response.ok) throw new Error("Formulario: " + response.status);
       const datos = await response.json();
-      if (!esCatalogo(datos)) throw new Error("Catálogo: respuesta inválida");
-      catalogo = datos;
+      if (!esCatalogo(datos)) throw new Error("Formulario: respuesta inválida");
+      tokenFormulario = datos.token;
+      tokenFormularioEn = Date.now();
+      const { token: _token, ...listas } = datos;
+      catalogo = listas;
       try {
         localStorage.setItem("catalogoPqrs", JSON.stringify(catalogo));
       } catch (e) {}
@@ -292,6 +327,8 @@ window.addEventListener("load", function () {
     for (const [campo, select] of Object.entries(listasCatalogo)) {
       llenarSelect(select, catalogo.opciones[campo] || []);
     }
+    llenarSelect(departamento, catalogo.departamentos || []);
+    llenarSelect(pais, catalogo.paises || []);
     // Línea por defecto del formulario, si sigue vigente en el catálogo
     if (
       linea.value === PLACEHOLDER &&
@@ -331,40 +368,4 @@ window.addEventListener("load", function () {
     }
     if (valores.includes(actual)) select.value = actual;
   }
-
-  /*-------------------------------------------------------------------------------------------- */
-  /*                     Departamentos y países (no hacen parte del catálogo)                    */
-  /*-------------------------------------------------------------------------------------------- */
-
-  function obtenerDatos() {
-    var url =
-      "https://prod-28.brazilsouth.logic.azure.com:443/workflows/be2d5679275e4f098a00f40ec0f04a29/triggers/manual/paths/invoke?api-version=2016-06-01&sp=%2Ftriggers%2Fmanual%2Frun&sv=1.0&sig=P66ODxcUOPOzaI2KUyOHPF0AYDrTRl1nHU-XhAAI94o&pais=Colombia";
-    fetch(url)
-      .then((response) => {
-        return response.json();
-      })
-      .then(function (data) {
-        const departamentos = data.value
-          .map((fila) => fila.Departamento)
-          .filter((valor) => valor);
-        const paises = data.value
-          .map((fila) => fila.Paises)
-          .filter((valor) => valor);
-        llenarSelect(departamento, departamentos);
-        llenarSelect(pais, paises);
-      })
-      .catch(function (errors) {
-        console.error(errors);
-      });
-  }
-});
-
-/*-------------------------------------------------------------------------------------------- */
-/*                                  Funciones Adicionales                                      */
-/*-------------------------------------------------------------------------------------------- */
-
-// Nombre del archivo al seleccionarlo
-$(".custom-file-input").on("change", function () {
-  var fileName = $(this).val().split("\\").pop();
-  $(this).siblings(".custom-file-label").addClass("selected").text(fileName);
 });

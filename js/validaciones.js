@@ -99,7 +99,7 @@ const mayoristasPorDepartamento = [
   },
   { mayorista: "Vitagro", departamentos: ["Bogotá D.C.", "Cundinamarca"] },
 ];
-// Respuesta de GET /api/pqrs/catalogo: listas del formulario y límites de adjuntos
+// Respuesta de GET /formulario de Conecta (sin el token): listas, límites de adjuntos, departamentos y países
 let catalogo = null;
 
 /* ------------------------------------------------------------------------------------- */

@@ -20,6 +20,11 @@
 
   <body style="overflow-x: hidden">
     <form id="formulario">
+      <!-- Trampa para bots: una persona no lo ve ni lo llena. -->
+      <div style="position: absolute; left: -10000px" aria-hidden="true">
+        <label for="sitioWeb">Sitio web</label>
+        <input id="sitioWeb" name="sitioWeb" type="text" tabindex="-1" autocomplete="off" />
+      </div>
       <!--Fila de Tipo cliente-->
       <div class="row">
         <div class="col-md-4 offset-md-1">
@@ -478,6 +483,7 @@
     ></script>
     <script src="https://ajax.googleapis.com/ajax/libs/jquery/3.2.0/jquery.min.js"></script>
     <script src="//cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    <script src="./js/config.js"></script>
     <script src="./js/validaciones.js"></script>
     <script src="./js/main.js"></script>
   </body>
