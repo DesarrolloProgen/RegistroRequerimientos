@@ -45,6 +45,7 @@
             name="nombre_cliente_final"
             class="form-control"
             type="text"
+            maxlength="200"
             placeholder="Ingrese el nombre del cliente final"
           />
         </div>
@@ -58,6 +59,7 @@
             name="documento_cliente_final"
             class="form-control"
             type="text"
+            maxlength="30"
             placeholder="Ingrese el documento del cliente final"
           />
         </div>
@@ -84,8 +86,8 @@
             id="nombre"
             class="form-control"
             type="text"
+            maxlength="200"
             placeholder="Ingrese su nombre"
-            requerid
           />
         </div>
       </div>
@@ -124,6 +126,7 @@
             name="NID"
             class="form-control"
             type="text"
+            maxlength="20"
             placeholder="Ingrese su numero de identificacion"
           />
         </div>
@@ -135,11 +138,9 @@
             id="telefono"
             name="telefono"
             class="form-control"
-            type="number"
+            type="tel"
+            maxlength="20"
             placeholder="Ingrese su numero de telefono"
-            onkeypress="
-              if (isNaN(String.fromCharCode(event.keyCode))) return false;
-            "
           />
         </div>
       </div>
@@ -175,6 +176,7 @@
             name="municipio"
             class="form-control"
             type="text"
+            maxlength="120"
             placeholder="Ingrese su municipio"
           />
         </div>
@@ -197,8 +199,20 @@
             name="direccion"
             class="form-control"
             type="text"
+            maxlength="300"
             placeholder="Ingrese su direccion"
           />
+        </div>
+      </div>
+
+      <!-- Fila Línea -->
+
+      <div class="row">
+        <div class="col-md-4 offset-md-1">
+          <label for="linea" class="control-label">Línea</label>
+          <select id="linea" name="linea" class="form-control">
+            <option disabled selected>Selecciona una opción</option>
+          </select>
         </div>
       </div>
 
@@ -255,19 +269,6 @@
               <option disabled selected>Selecciona una opción</option>
             </select>
           </div>
-          <div id="divEquiposInternacionales" class="col-md-4 offset-md-1">
-            <label for="producto" class="control-label"
-              >Producto que genera el reclamo</label
-            >
-            <select
-              id="EquiposInternacionales"
-              name="producto"
-              class="form-control"
-              onchange="equipoOnchange(this)"
-            >
-              <option disabled selected>Selecciona una opción</option>
-            </select>
-          </div>
           <div class="col-md-4 offset-md">
             <label for="fecha" class="control-label">Fecha de Compra</label>
             <input
@@ -276,6 +277,7 @@
               id="fecha_compra"
               class="form-control"
               type="date"
+              min="2000-01-01"
               placeholder="AA/MM/DD"
             />
           </div>
@@ -291,6 +293,7 @@
               name="serial"
               class="form-control"
               type="text"
+              maxlength="100"
               placeholder="Ingrese el serial de su equipo"
             />
           </div>
@@ -303,6 +306,7 @@
               name="punto_venta"
               class="form-control"
               type="text"
+              maxlength="200"
               placeholder="Ingrese el nombre del almacén/punto de venta donde adquirió el equipo "
             />
           </div>
@@ -313,7 +317,8 @@
           <div class="col-md-8 offset-md-1">
             <small id="HelpArchivo" class="form-text text-muted"
               >Le agradecemos cargar una foto o vídeo en donde podamos
-              evidenciar el problema reportado</small
+              evidenciar el problema reportado.
+              <span id="limitesArchivos"></span></small
             >
           </div>
         </div>
@@ -325,10 +330,9 @@
                 type="file"
                 name="archivo"
                 class="custom-file-input"
-                id="customFile"
-                onchange="saveFile(this)"
+                id="customFile1"
               />
-              <label class="custom-file-label" for="customFile"
+              <label class="custom-file-label" for="customFile1"
                 >Selecciona Archivo No.1</label
               >
             </div>
@@ -342,10 +346,9 @@
                 type="file"
                 name="archivo"
                 class="custom-file-input"
-                id="customFile"
-                onchange="saveFile(this)"
+                id="customFile2"
               />
-              <label class="custom-file-label" for="customFile"
+              <label class="custom-file-label" for="customFile2"
                 >Selecciona Archivo No.2</label
               >
             </div>
@@ -359,10 +362,9 @@
                 type="file"
                 name="archivo"
                 class="custom-file-input"
-                id="customFile"
-                onchange="saveFile(this)"
+                id="customFile3"
               />
-              <label class="custom-file-label" for="customFile"
+              <label class="custom-file-label" for="customFile3"
                 >Selecciona Archivo No.3</label
               >
             </div>
@@ -382,6 +384,7 @@
             class="form-control"
             name="detalle_requerimiento"
             id="detalle_requerimiento"
+            maxlength="4000"
             cols="50"
             rows="5"
           ></textarea>
@@ -393,13 +396,8 @@
       <div class="row">
         <div class="col-sm-8 offset-md-1">
           <div class="form-check">
-            <input
-              id="politica"
-              type="checkbox"
-              class="form-check-input"
-              id="exampleCheck1"
-            />
-            <label class="form-check-label" for="exampleCheck1"
+            <input id="politica" type="checkbox" class="form-check-input" />
+            <label class="form-check-label" for="politica"
               >He leido y acepto la
               <a
                 target="_blank"

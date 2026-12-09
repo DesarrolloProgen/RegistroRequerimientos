@@ -11,20 +11,20 @@ const municipio = document.getElementById("municipio");
 const direccion = document.getElementById("direccion");
 const c_requerimiento = document.getElementById("categoria_requerimiento");
 const equipos = document.getElementById("Equipos");
-const equiposInternacionales = document.getElementById(
-  "EquiposInternacionales"
-);
 const serial = document.getElementById("serial");
 const detalle_requerimiento = document.getElementById("detalle_requerimiento");
 const tipo_cliente = document.getElementById("t_cliente");
 const fecha_compra = document.getElementById("fecha_compra");
 const telefono = document.getElementById("telefono");
-const file = document.getElementById("customFile");
 const politica = document.getElementById("politica");
 const buttonSubmit = document.getElementById("boton");
 const punto_venta = document.getElementById("punto_venta");
 const pais = document.getElementById("pais");
+const linea = document.getElementById("linea");
 const linea_comercial = document.getElementById("linea_comercial");
+const nombre_cliente_final = document.getElementById("nombre_cliente_final");
+const documento_cliente_final = document.getElementById("documento_cliente_final");
+const correo_cliente_final = document.getElementById("correo_cliente_final");
 const mayorista = document.getElementById("mayorista");
 
 const mayoristasPorDepartamento = [
@@ -99,8 +99,8 @@ const mayoristasPorDepartamento = [
   },
   { mayorista: "Vitagro", departamentos: ["Bogotá D.C.", "Cundinamarca"] },
 ];
-let archivo = [];
-let archivoFactura = [];
+// Respuesta de GET /api/pqrs/catalogo: listas del formulario y límites de adjuntos
+let catalogo = null;
 
 /* ------------------------------------------------------------------------------------- */
 /*                                       VALIDACIONES                                    */
@@ -164,26 +164,22 @@ function validaciones() {
 
   /* Numero de Identificación */
 
-  if (NID.value == null || NID.value == "" || isNaN(parseInt(NID.value))) {
+  if (!/^[A-Za-z0-9.\-]{3,20}$/.test(NID.value.trim())) {
     document.getElementById("headermensaje").style.background = "#ff3c37";
     document.getElementById("titulomensaje").innerHTML = "ERROR";
     document.getElementById("mensaje").innerHTML =
-      "No ingreso un numero de Identificación (Solo se aceptan numeros)";
+      "Ingrese un número de identificación válido (de 3 a 20 caracteres: letras, números, punto y guion)";
     $(".custom-file-label").addClass("selected").html("Choose File");
     return false;
   }
 
   /* Telefono usuario */
 
-  if (
-    telefono.value == null ||
-    telefono.value == "" ||
-    isNaN(parseInt(telefono.value))
-  ) {
+  if (!/^(?=.{7,20}$)\+?[0-9 ()\-]+$/.test(telefono.value.trim())) {
     document.getElementById("headermensaje").style.background = "#ff3c37";
     document.getElementById("titulomensaje").innerHTML = "ERROR";
     document.getElementById("mensaje").innerHTML =
-      "No ingreso un numero de telefono (Solo se aceptan numeros)";
+      "Ingrese un teléfono válido (de 7 a 20 caracteres: números, espacios, paréntesis, guion y un + inicial)";
     $(".custom-file-label").addClass("selected").html("Choose File");
     return false;
   }
@@ -246,6 +242,13 @@ function validaciones() {
     return false;
   }
 
+  /* Línea */
+
+  if (linea.value == "Selecciona una opción" || linea.value == "") {
+    mostrarError("Seleccione la línea");
+    return false;
+  }
+
   /* Clase de requerimiento */
 
   if (
@@ -262,23 +265,7 @@ function validaciones() {
     if (c_requerimiento.value == "Reclamo / Producto No Conforme") {
       /*Equipos del reclamo */
 
-      if (
-        (t_cliente.value != "Mercados Internacionales" &&
-          equipos.value == "Selecciona una opción") ||
-        equipos.value == null
-      ) {
-        document.getElementById("headermensaje").style.background = "#ff3c37";
-        document.getElementById("titulomensaje").innerHTML = "ERROR";
-        document.getElementById("mensaje").innerHTML = "Seleccione un Equipo";
-        $(".custom-file-label").addClass("selected").html("Choose File");
-        return false;
-      }
-
-      if (
-        (t_cliente.value === "Mercados Internacionales" &&
-          equiposInternacionales.value == "Selecciona una opción") ||
-        equiposInternacionales.value == null
-      ) {
+      if (equipos.value == "Selecciona una opción" || equipos.value == "") {
         document.getElementById("headermensaje").style.background = "#ff3c37";
         document.getElementById("titulomensaje").innerHTML = "ERROR";
         document.getElementById("mensaje").innerHTML = "Seleccione un Equipo";
@@ -308,6 +295,13 @@ function validaciones() {
         return false;
       }
 
+      if (
+        fecha_compra.value < "2000-01-01" ||
+        fecha_compra.value > fechaHoy()
+      ) {
+        mostrarError("La fecha de compra debe estar entre el 01/01/2000 y hoy");
+        return false;
+      }
 
       if (
         punto_venta.value == "" ||
@@ -322,11 +316,6 @@ function validaciones() {
         return false;
       }
 
-      /* Archivos */
-
-      if (file.value == null || file.value == "") {
-        archivo = "";
-      }
     } else if (
       c_requerimiento.value != "Felicitación" &&
       (linea_comercial.value == "Selecciona una opción" ||
@@ -343,20 +332,119 @@ function validaciones() {
 
   /*Detalle del requerimiento */
 
-  if (
-    detalle_requerimiento.value == "" ||
-    detalle_requerimiento.value == null
-  ) {
+  const largoDetalle = detalle_requerimiento.value.trim().length;
+  if (largoDetalle < 10 || largoDetalle > 4000) {
     document.getElementById("headermensaje").style.background = "#ff3c37";
     document.getElementById("titulomensaje").innerHTML = "ERROR";
     document.getElementById("mensaje").innerHTML =
-      "Escriba el detalle de su requerimiento";
+      "Escriba el detalle de su requerimiento (entre 10 y 4.000 caracteres)";
     $(".custom-file-label").addClass("selected").html("Choose File");
     return false;
   }
 
+  /* Correo del cliente final (opcional) */
+
+  if (
+    correo_cliente_final.value.trim() != "" &&
+    !validar_email(correo_cliente_final.value.trim())
+  ) {
+    mostrarError("El correo del cliente final es incorrecto");
+    return false;
+  }
+
   /*Politica de tratamiento de Datos */
+
+  if (!politica.checked) {
+    mostrarError(
+      "Debe aceptar la Política de Protección de Datos para radicar su solicitud",
+    );
+    return false;
+  }
   return true;
+}
+
+/* Archivos adjuntos: límites del catálogo */
+
+function validarArchivos(archivos) {
+  const limites = catalogo && catalogo.adjuntos;
+  if (!limites || archivos.length === 0) return true;
+  const megas = (limites.tamanoMaximoBytes / 1048576).toLocaleString("es-CO");
+
+  if (archivos.length > limites.maximoPorPqrs) {
+    mostrarError(
+      "Puede adjuntar máximo " + limites.maximoPorPqrs + " archivos",
+    );
+    return false;
+  }
+  for (const archivo of archivos) {
+    if (!limites.tiposPermitidos.includes(archivo.type)) {
+      mostrarError(
+        "El tipo del archivo " + escaparHtml(archivo.name) + " no está permitido",
+      );
+      return false;
+    }
+    if (archivo.size === 0 || archivo.size > limites.tamanoMaximoBytes) {
+      mostrarError(
+        "El archivo " +
+          escaparHtml(archivo.name) +
+          " está vacío o supera el tamaño máximo de " +
+          megas +
+          " MB",
+      );
+      return false;
+    }
+  }
+  return true;
+}
+
+/* ------------------------------------------------------------------------------------- */
+/*                                       MENSAJES                                        */
+/* ------------------------------------------------------------------------------------- */
+
+function mostrarError(mensaje) {
+  document.getElementById("headermensaje").style.background = "#ff3c37";
+  document.getElementById("titulomensaje").innerHTML = "ERROR";
+  document.getElementById("mensaje").innerHTML = mensaje;
+}
+
+function escaparHtml(texto) {
+  const div = document.createElement("div");
+  div.textContent = texto;
+  return div.innerHTML;
+}
+
+// Fecha local en formato AAAA-MM-DD
+function fechaHoy() {
+  return new Date().toLocaleDateString("en-CA");
+}
+
+/* Errores de la API junto a cada campo */
+
+function marcarError(elemento, mensaje) {
+  elemento.classList.add("is-invalid");
+  const feedback = document.createElement("div");
+  feedback.className = "invalid-feedback";
+  feedback.textContent = mensaje;
+  elemento.parentNode.appendChild(feedback);
+  elemento.addEventListener("input", limpiarError, { once: true });
+  elemento.addEventListener("change", limpiarError, { once: true });
+}
+
+function limpiarError(event) {
+  const elemento = event.target;
+  elemento.classList.remove("is-invalid");
+  elemento.parentNode
+    .querySelectorAll(".invalid-feedback")
+    .forEach((feedback) => feedback.remove());
+}
+
+function limpiarErrores() {
+  form.querySelectorAll(".is-invalid").forEach((elemento) => {
+    elemento.classList.remove("is-invalid");
+  });
+  form.querySelectorAll(".invalid-feedback").forEach((feedback) => {
+    feedback.remove();
+  });
 }
 
 /* ------------------------------------------------------------------------------------- */
@@ -418,11 +506,13 @@ function equipoOnchange(seleccion) {
   }
 }
 
-function cargando() {
+function cargando(texto = "Cargando...") {
   document.getElementById("headermensaje").style.background = "#4040ff";
   document.getElementById("titulomensaje").innerHTML = "Cargando";
   document.getElementById("mensaje").innerHTML =
-    '<img src="https://acegif.com/wp-content/uploads/loading-25.gif" alt="Cargando" width="50px" height="50px"><span style="padding-left: 10px">Cargando...</span>';
+    '<img src="https://acegif.com/wp-content/uploads/loading-25.gif" alt="Cargando" width="50px" height="50px"><span style="padding-left: 10px">' +
+    escaparHtml(texto) +
+    "</span>";
 }
 
 function departamentoOnchange(seleccion) {
@@ -474,20 +564,12 @@ function tipoClienteOnchange(select) {
   const esTaller = valor === "Taller de Servicio Autorizado";
   const divexportacions = document.getElementById("exportaciones");
   const divDepartamento = document.getElementById("Depart");
-  const divEquipos = document.getElementById("divEquipos");
-  const divEquiposInternacionales = document.getElementById(
-    "divEquiposInternacionales",
-  );
   if (select.value == "Mercados Internacionales") {
     divexportacions.style.display = "";
     divDepartamento.style.display = "none";
-    divEquiposInternacionales.style.display = "";
-    divEquipos.style.display = "none";
   } else {
     divexportacions.style.display = "none";
     divDepartamento.style.display = "";
-    divEquiposInternacionales.style.display = "none";
-    divEquipos.style.display = "";
   }
 
   const seccionMayorista = document.getElementById("seccion_mayoristas");
