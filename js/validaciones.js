@@ -26,6 +26,7 @@ const nombre_cliente_final = document.getElementById("nombre_cliente_final");
 const documento_cliente_final = document.getElementById("documento_cliente_final");
 const correo_cliente_final = document.getElementById("correo_cliente_final");
 const mayorista = document.getElementById("mayorista");
+const ciudad_exterior = document.getElementById("ciudad_exterior");
 
 const mayoristasPorDepartamento = [
   { mayorista: "Agomark", departamentos: ["Tolima"] },
@@ -111,256 +112,180 @@ function validar_email(email) {
   return regex.test(email) ? true : false;
 }
 
+const PLACEHOLDER_SELECT = "Selecciona una opción";
+
+function sinSeleccion(select) {
+  return select.value == PLACEHOLDER_SELECT || select.value == "" || select.value == null;
+}
+
+function esTaller() {
+  return tipo_cliente.value === "Taller de Servicio Autorizado";
+}
+
+function esInternacionalCliente() {
+  return regionCliente() === "exterior";
+}
+
+function esReclamo() {
+  return c_requerimiento.value == "Reclamo / Producto No Conforme";
+}
+
+/*
+  Reglas del formulario en el orden en que aparecen los campos. Cada una dice qué campo
+  se marca, si aplica (aplica) y si está bien (ok). "Siguiente" revisa sólo las del paso
+  actual (pasos.js); el envío las revisa todas.
+*/
+function reglas() {
+  return [
+    {
+      campo: tipo_cliente,
+      ok: () => !sinSeleccion(tipo_cliente),
+      mensaje: "Seleccione el tipo de cliente",
+    },
+    {
+      campo: nombre,
+      ok: () => nombre.value.trim() != "",
+      mensaje: "Escriba su nombre completo",
+    },
+    {
+      campo: correo,
+      ok: () => validar_email(correo.value.trim()),
+      mensaje: "El correo es incorrecto. Se necesita la siguiente estructura: example@example.com",
+    },
+    {
+      campo: telefono,
+      ok: () => /^(?=.{7,20}$)\+?[0-9 ()\-]+$/.test(telefono.value.trim()),
+      mensaje:
+        "Ingrese un teléfono válido (de 7 a 20 caracteres: números, espacios, paréntesis, guion y un + inicial)",
+    },
+    {
+      campo: ID,
+      ok: () => !sinSeleccion(ID),
+      mensaje: "Seleccione un tipo de identificación",
+    },
+    {
+      campo: NID,
+      ok: () => /^[A-Za-z0-9.\-]{3,20}$/.test(NID.value.trim()),
+      mensaje:
+        "Ingrese un número de identificación válido (de 3 a 20 caracteres: letras, números, punto y guion)",
+    },
+    {
+      campo: nombre_cliente_final,
+      aplica: esTaller,
+      ok: () => nombre_cliente_final.value.trim() != "",
+      mensaje: "Escriba el nombre del cliente final",
+    },
+    {
+      campo: documento_cliente_final,
+      aplica: esTaller,
+      ok: () => documento_cliente_final.value.trim() != "",
+      mensaje: "Escriba el número de documento del cliente final",
+    },
+    {
+      campo: correo_cliente_final,
+      aplica: esTaller,
+      ok: () => validar_email(correo_cliente_final.value.trim()),
+      mensaje: "El correo del cliente final es incorrecto",
+    },
+    {
+      campo: departamento,
+      aplica: () => !esInternacionalCliente(),
+      ok: () => !sinSeleccion(departamento),
+      mensaje: regionCliente() === "mexico" ? "Seleccione un estado" : "Seleccione un departamento",
+    },
+    {
+      campo: pais,
+      aplica: esInternacionalCliente,
+      ok: () => !sinSeleccion(pais),
+      mensaje: "Seleccione un país",
+    },
+    {
+      campo: municipio,
+      aplica: () => !esInternacionalCliente(),
+      ok: () => !sinSeleccion(municipio),
+      mensaje: "Seleccione un municipio",
+    },
+    {
+      campo: ciudad_exterior,
+      aplica: esInternacionalCliente,
+      ok: () => ciudad_exterior.value.trim() != "",
+      mensaje: "Escriba la ciudad",
+    },
+    {
+      campo: mayorista,
+      aplica: () => tipo_cliente.value === "Distribuidor Autorizado" && !sinSeleccion(departamento),
+      ok: () => !sinSeleccion(mayorista),
+      mensaje: "Seleccione un mayorista",
+    },
+    {
+      campo: direccion,
+      ok: () => direccion.value.trim() != "",
+      mensaje: "Escriba una dirección",
+    },
+    {
+      campo: c_requerimiento,
+      ok: () => !sinSeleccion(c_requerimiento),
+      mensaje: "Seleccione la categoría del requerimiento",
+    },
+    {
+      campo: linea_comercial,
+      aplica: () =>
+        !sinSeleccion(c_requerimiento) && !esReclamo() && c_requerimiento.value != "Felicitación",
+      ok: () => !sinSeleccion(linea_comercial),
+      mensaje: "Seleccione la línea comercial",
+    },
+    {
+      campo: equipos,
+      aplica: esReclamo,
+      ok: () => !sinSeleccion(equipos),
+      mensaje: "Seleccione el producto que genera el reclamo",
+    },
+    {
+      campo: fecha_compra,
+      aplica: esReclamo,
+      ok: () => fecha_compra.value >= "2000-01-01" && fecha_compra.value <= fechaHoy(),
+      mensaje: "Seleccione la fecha de compra (entre el 01/01/2000 y hoy)",
+    },
+    {
+      campo: punto_venta,
+      aplica: esReclamo,
+      ok: () => punto_venta.value.trim() != "",
+      mensaje: "Escriba el almacén o punto de venta donde adquirió el equipo",
+    },
+    {
+      campo: detalle_requerimiento,
+      ok: () => {
+        const largo = detalle_requerimiento.value.trim().length;
+        return largo >= 10 && largo <= 4000;
+      },
+      mensaje: "Escriba el detalle de su requerimiento (entre 10 y 4.000 caracteres)",
+    },
+    {
+      campo: politica,
+      ok: () => politica.checked,
+      mensaje: "Debe aceptar la Política de Protección de Datos para radicar su solicitud",
+    },
+  ];
+}
+
+/** Primera regla que no se cumple; con `filtro`, sólo entre las reglas que lo pasan. */
+function primerProblema(filtro) {
+  return (
+    reglas().find(
+      (regla) => (!regla.aplica || regla.aplica()) && (!filtro || filtro(regla)) && !regla.ok(),
+    ) || null
+  );
+}
+
+/* Al enviar: todo el formulario. Muestra el error en el modal, marca el campo y va a su paso. */
 function validaciones() {
-  /* Tipo de Cliente */
-  if (
-    tipo_cliente.value == "Selecciona una opción" ||
-    tipo_cliente.value == ""
-  ) {
-    document.getElementById("headermensaje").style.background = "#ff3c37";
-    document.getElementById("titulomensaje").innerHTML = "ERROR";
-    document.getElementById("mensaje").innerHTML =
-      "Seleccione el tipo de Cliente";
-    $(".custom-file-label").addClass("selected").html("Choose File");
-    return false;
-  }
-
-  /* Nombre del Usuario */
-
-  if (nombre.value == null || nombre.value == "") {
-    document.getElementById("headermensaje").style.background = "#ff3c37";
-    document.getElementById("titulomensaje").innerHTML = "ERROR";
-    document.getElementById("mensaje").innerHTML =
-      "No se lleno el campo nombre";
-    $(".custom-file-label").addClass("selected").html("Choose File");
-    return false;
-  }
-
-  /* Correo del Usuario */
-  console.log(validar_email(correo.value));
-  if (
-    correo.value == null ||
-    correo.value == "" ||
-    validar_email(correo.value) == false
-  ) {
-    document.getElementById("headermensaje").style.background = "#ff3c37";
-    document.getElementById("titulomensaje").innerHTML = "ERROR";
-    document.getElementById("mensaje").innerHTML =
-      "El correo es incorrecto. Se necesita la siguiente estructura: example@example.com";
-    $(".custom-file-label").addClass("selected").html("Choose File");
-    return false;
-  }
-
-  /* Tipo de Identificación */
-
-  if (ID.value == "Selecciona una opción" || ID.value == "") {
-    document.getElementById("headermensaje").style.background = "#ff3c37";
-    document.getElementById("titulomensaje").innerHTML = "ERROR";
-    document.getElementById("mensaje").innerHTML =
-      "Seleccione un tipo de identificacion";
-    $(".custom-file-label").addClass("selected").html("Choose File");
-    return false;
-  }
-
-  /* Numero de Identificación */
-
-  if (!/^[A-Za-z0-9.\-]{3,20}$/.test(NID.value.trim())) {
-    document.getElementById("headermensaje").style.background = "#ff3c37";
-    document.getElementById("titulomensaje").innerHTML = "ERROR";
-    document.getElementById("mensaje").innerHTML =
-      "Ingrese un número de identificación válido (de 3 a 20 caracteres: letras, números, punto y guion)";
-    $(".custom-file-label").addClass("selected").html("Choose File");
-    return false;
-  }
-
-  /* Telefono usuario */
-
-  if (!/^(?=.{7,20}$)\+?[0-9 ()\-]+$/.test(telefono.value.trim())) {
-    document.getElementById("headermensaje").style.background = "#ff3c37";
-    document.getElementById("titulomensaje").innerHTML = "ERROR";
-    document.getElementById("mensaje").innerHTML =
-      "Ingrese un teléfono válido (de 7 a 20 caracteres: números, espacios, paréntesis, guion y un + inicial)";
-    $(".custom-file-label").addClass("selected").html("Choose File");
-    return false;
-  }
-
-  /* Departamento */
-
-  if (
-    tipo_cliente.value != "Mercados Internacionales" &&
-    departamento.value == "Selecciona una opción"
-  ) {
-    document.getElementById("headermensaje").style.background = "#ff3c37";
-    document.getElementById("titulomensaje").innerHTML = "ERROR";
-    document.getElementById("mensaje").innerHTML = "Seleccione un departamento";
-    $(".custom-file-label").addClass("selected").html("Choose File");
-    return false;
-  }
-
-  /* Departamento */
-
-  if (
-    tipo_cliente.value == "Mercados Internacionales" &&
-    pais.value == "Selecciona una opción"
-  ) {
-    document.getElementById("headermensaje").style.background = "#ff3c37";
-    document.getElementById("titulomensaje").innerHTML = "ERROR";
-    document.getElementById("mensaje").innerHTML = "Seleccione un departamento";
-    $(".custom-file-label").addClass("selected").html("Choose File");
-    return false;
-  }
-
-  /* Municipio */
-
-  if (municipio.value == "" || municipio.value == null) {
-    document.getElementById("headermensaje").style.background = "#ff3c37";
-    document.getElementById("titulomensaje").innerHTML = "ERROR";
-    document.getElementById("mensaje").innerHTML = "Escriba un municipio";
-    $(".custom-file-label").addClass("selected").html("Choose File");
-    return false;
-  }
-
-  if (
-    tipo_cliente.value === "Distribuidor Autorizado" &&
-    departamento.value !== "Selecciona una opción" &&
-    mayorista.value === "Selecciona una opción"
-  ) {
-    document.getElementById("headermensaje").style.background = "#ff3c37";
-    document.getElementById("titulomensaje").innerHTML = "ERROR";
-    document.getElementById("mensaje").innerHTML = "Seleccione un Mayorista";
-    $(".custom-file-label").addClass("selected").html("Choose File");
-    return false;
-  }
-
-  /* Dirección */
-
-  if (direccion.value == "" || direccion.value == null) {
-    document.getElementById("headermensaje").style.background = "#ff3c37";
-    document.getElementById("titulomensaje").innerHTML = "ERROR";
-    document.getElementById("mensaje").innerHTML = "Escriba una dirección";
-    $(".custom-file-label").addClass("selected").html("Choose File");
-    return false;
-  }
-
-  /* Línea */
-
-  if (linea.value == "Selecciona una opción" || linea.value == "") {
-    mostrarError("Seleccione la línea");
-    return false;
-  }
-
-  /* Clase de requerimiento */
-
-  if (
-    c_requerimiento.value == "Selecciona una opción" ||
-    c_requerimiento.value == null
-  ) {
-    document.getElementById("headermensaje").style.background = "#ff3c37";
-    document.getElementById("titulomensaje").innerHTML = "ERROR";
-    document.getElementById("mensaje").innerHTML =
-      "Seleccione un tipo de requerimiento";
-    $(".custom-file-label").addClass("selected").html("Choose File");
-    return false;
-  } else {
-    if (c_requerimiento.value == "Reclamo / Producto No Conforme") {
-      /*Equipos del reclamo */
-
-      if (equipos.value == "Selecciona una opción" || equipos.value == "") {
-        document.getElementById("headermensaje").style.background = "#ff3c37";
-        document.getElementById("titulomensaje").innerHTML = "ERROR";
-        document.getElementById("mensaje").innerHTML = "Seleccione un Equipo";
-        $(".custom-file-label").addClass("selected").html("Choose File");
-        return false;
-      }
-
-      if (equipos.value != "Accesorios" && equipos.value != "Repuestos") {
-        /* Serial del equipo */
-        // if (serial.value == "" || serial.value == null) {
-        //   document.getElementById("headermensaje").style.background = "#ff3c37";
-        //   document.getElementById("titulomensaje").innerHTML = "ERROR";
-        //   document.getElementById("mensaje").innerHTML = "Escriba un serial";
-        //   $(".custom-file-label").addClass("selected").html("Choose File");
-        //   return false;
-        // }
-      }
-
-      /*Fecha de Compra del equipo */
-
-      if (fecha_compra.value == "" || fecha_compra.value == null) {
-        document.getElementById("headermensaje").style.background = "#ff3c37";
-        document.getElementById("titulomensaje").innerHTML = "ERROR";
-        document.getElementById("mensaje").innerHTML =
-          "seleccione una fecha de compra    ";
-        $(".custom-file-label").addClass("selected").html("Choose File");
-        return false;
-      }
-
-      if (
-        fecha_compra.value < "2000-01-01" ||
-        fecha_compra.value > fechaHoy()
-      ) {
-        mostrarError("La fecha de compra debe estar entre el 01/01/2000 y hoy");
-        return false;
-      }
-
-      if (
-        punto_venta.value == "" ||
-        (punto_venta.value == null &&
-          (equipos.value == "Accesorios" || equipos.value == "Repuestos"))
-      ) {
-        document.getElementById("headermensaje").style.background = "#ff3c37";
-        document.getElementById("titulomensaje").innerHTML = "ERROR";
-        document.getElementById("mensaje").innerHTML =
-          "ingrese el Almacén o punto de Venta donde adquirió el equipo";
-        $(".custom-file-label").addClass("selected").html("Choose File");
-        return false;
-      }
-
-    } else if (
-      c_requerimiento.value != "Felicitación" &&
-      (linea_comercial.value == "Selecciona una opción" ||
-        linea_comercial.value == null)
-    ) {
-      document.getElementById("headermensaje").style.background = "#ff3c37";
-      document.getElementById("titulomensaje").innerHTML = "ERROR";
-      document.getElementById("mensaje").innerHTML =
-        "Ingrese la linea comercial";
-      $(".custom-file-label").addClass("selected").html("Choose File");
-      return false;
-    }
-  }
-
-  /*Detalle del requerimiento */
-
-  const largoDetalle = detalle_requerimiento.value.trim().length;
-  if (largoDetalle < 10 || largoDetalle > 4000) {
-    document.getElementById("headermensaje").style.background = "#ff3c37";
-    document.getElementById("titulomensaje").innerHTML = "ERROR";
-    document.getElementById("mensaje").innerHTML =
-      "Escriba el detalle de su requerimiento (entre 10 y 4.000 caracteres)";
-    $(".custom-file-label").addClass("selected").html("Choose File");
-    return false;
-  }
-
-  /* Correo del cliente final (opcional) */
-
-  if (
-    correo_cliente_final.value.trim() != "" &&
-    !validar_email(correo_cliente_final.value.trim())
-  ) {
-    mostrarError("El correo del cliente final es incorrecto");
-    return false;
-  }
-
-  /*Politica de tratamiento de Datos */
-
-  if (!politica.checked) {
-    mostrarError(
-      "Debe aceptar la Política de Protección de Datos para radicar su solicitud",
-    );
-    return false;
-  }
-  return true;
+  const problema = primerProblema();
+  if (!problema) return true;
+  mostrarError(problema.mensaje);
+  marcarError(problema.campo, problema.mensaje);
+  const paso = pasoDeCampo(problema.campo);
+  if (paso >= 0 && paso !== pasoIndice) irAPaso(paso, false);
+  return false;
 }
 
 /* Archivos adjuntos: límites del catálogo */
@@ -401,9 +326,15 @@ function validarArchivos(archivos) {
 /*                                       MENSAJES                                        */
 /* ------------------------------------------------------------------------------------- */
 
+// Color del encabezado del modal: "exito", "error" o "cargando" (styles/styles.css)
+function estadoMensaje(estado) {
+  document.getElementById("headermensaje").className =
+    "modal-header modal-estado modal-estado--" + estado;
+}
+
 function mostrarError(mensaje) {
-  document.getElementById("headermensaje").style.background = "#ff3c37";
-  document.getElementById("titulomensaje").innerHTML = "ERROR";
+  estadoMensaje("error");
+  document.getElementById("titulomensaje").innerHTML = "Revise su solicitud";
   document.getElementById("mensaje").innerHTML = mensaje;
 }
 
@@ -422,6 +353,7 @@ function fechaHoy() {
 
 function marcarError(elemento, mensaje) {
   elemento.classList.add("is-invalid");
+  elemento.setAttribute("aria-invalid", "true");
   const feedback = document.createElement("div");
   feedback.className = "invalid-feedback";
   feedback.textContent = mensaje;
@@ -433,6 +365,7 @@ function marcarError(elemento, mensaje) {
 function limpiarError(event) {
   const elemento = event.target;
   elemento.classList.remove("is-invalid");
+  elemento.removeAttribute("aria-invalid");
   elemento.parentNode
     .querySelectorAll(".invalid-feedback")
     .forEach((feedback) => feedback.remove());
@@ -441,6 +374,7 @@ function limpiarError(event) {
 function limpiarErrores() {
   form.querySelectorAll(".is-invalid").forEach((elemento) => {
     elemento.classList.remove("is-invalid");
+    elemento.removeAttribute("aria-invalid");
   });
   form.querySelectorAll(".invalid-feedback").forEach((feedback) => {
     feedback.remove();
@@ -507,88 +441,174 @@ function equipoOnchange(seleccion) {
 }
 
 function cargando(texto = "Cargando...") {
-  document.getElementById("headermensaje").style.background = "#4040ff";
-  document.getElementById("titulomensaje").innerHTML = "Cargando";
+  estadoMensaje("cargando");
+  document.getElementById("titulomensaje").innerHTML = "Enviando";
   document.getElementById("mensaje").innerHTML =
-    '<img src="https://acegif.com/wp-content/uploads/loading-25.gif" alt="Cargando" width="50px" height="50px"><span style="padding-left: 10px">' +
+    '<div class="mensaje-cargando"><span class="giro" aria-hidden="true"></span><span>' +
     escaparHtml(texto) +
-    "</span>";
+    "</span></div>";
 }
 
-function departamentoOnchange(seleccion) {
-  var tipo_cliente = document.getElementById("t_cliente");
+/* ------------------------------------------------------------------------------------- */
+/*                         REGIÓN DEL CLIENTE: DEPARTAMENTO Y MUNICIPIO                  */
+/* ------------------------------------------------------------------------------------- */
 
-  if (tipo_cliente.value === "Distribuidor Autorizado") {
-    const dep = seleccion.value;
-    const mayoristaSelect = document.getElementById("mayorista");
-    const seccionMayorista = document.getElementById("seccion_mayoristas");
-    seccionMayorista.style.display = "";
-    mayoristaSelect.innerHTML =
-      "<option disabled selected>Selecciona una opción</option>";
+/*
+  Tierragro es de México: radica con pais "México", el estado en `departamento` y los
+  documentos de ese país. Mercados Internacionales manda el país en `departamento` y usa
+  documentos del exterior. Ninguno de los dos usa los documentos de Colombia del catálogo.
+  Las listas llegan en GET /formulario (documentosPorPais, documentosExterior); estas son
+  las mismas de Conecta (pqrs.catalog.ts), por si el catálogo guardado es de antes.
+*/
+const TIPO_CLIENTE_MEXICO = "Tierragro";
+const PAIS_MEXICO = "México";
+const DOCUMENTOS_MEXICO = ["RFC", "CURP", "Pasaporte"];
+const DOCUMENTOS_EXTERIOR = ["Pasaporte", "Identificación tributaria", "Documento de identidad"];
 
-    const mayoristas = mayoristasPorDepartamento
-      .filter((m) => m.departamentos.includes(dep))
-      .map((m) => m.mayorista);
+/** Tipos de documento que puede elegir el cliente según su región. */
+function documentosDeRegion(region) {
+  if (region === "mexico") {
+    return (catalogo.documentosPorPais && catalogo.documentosPorPais[PAIS_MEXICO]) || DOCUMENTOS_MEXICO;
+  }
+  if (region === "exterior") return catalogo.documentosExterior || DOCUMENTOS_EXTERIOR;
+  return catalogo.opciones.tipoIdentificacion || [];
+}
 
-    if (mayoristas.length === 1) {
-      // Solo uno: selecciona automáticamente
-      mayoristaSelect.innerHTML = `<option selected>${mayoristas[0]}</option>`;
-      mayoristaSelect.disabled = true; // (Opcional) bloquear edición si solo hay uno
-    } else if (mayoristas.length > 1) {
-      // Varios: mostrar opciones
-      mayoristaSelect.disabled = false;
-      mayoristas.forEach((mayorista) => {
-        const option = document.createElement("option");
-        option.value = mayorista;
-        option.textContent = mayorista;
-        mayoristaSelect.appendChild(option);
-      });
-    } else {
-      // Ninguno: deja la opción por defecto
-      mayoristaSelect.disabled = true;
-    }
-  } else {
-    const seccionMayorista = document.getElementById("seccion_mayoristas");
+/** "colombia", "mexico" (Tierragro) o "exterior" (Mercados Internacionales: país y ciudad escrita). */
+function regionCliente() {
+  if (tipo_cliente.value === TIPO_CLIENTE_MEXICO) return "mexico";
+  if (tipo_cliente.value === "Mercados Internacionales") return "exterior";
+  return "colombia";
+}
+
+/** Llena un select con un placeholder y conserva la opción elegida si sigue en la lista. */
+function llenarSelect(select, valores) {
+  const actual = select.value;
+  select.innerHTML = "";
+  const placeholder = document.createElement("option");
+  placeholder.textContent = PLACEHOLDER_SELECT;
+  placeholder.disabled = true;
+  placeholder.defaultSelected = true;
+  placeholder.selected = true;
+  select.appendChild(placeholder);
+  for (const valor of valores) {
+    const option = document.createElement("option");
+    option.value = valor;
+    option.textContent = valor;
+    select.appendChild(option);
+  }
+  if (valores.includes(actual)) select.value = actual;
+}
+
+/* Campos de dirección y tipos de documento según la región del tipo de cliente */
+function aplicarRegion() {
+  const region = regionCliente();
+  const mexico = region === "mexico";
+  const exterior = region === "exterior";
+  document.getElementById("Depart").style.display = exterior ? "none" : "";
+  document.getElementById("campoMunicipio").style.display = exterior ? "none" : "";
+  document.getElementById("exportaciones").style.display = exterior ? "" : "none";
+  document.getElementById("campoCiudadExterior").style.display = exterior ? "" : "none";
+  document.querySelector('label[for="Departamento"]').textContent = mexico ? "Estado" : "Departamento";
+  if (catalogo) {
+    llenarSelect(
+      departamento,
+      mexico ? Object.keys(MUNICIPIOS_MEXICO_POR_ESTADO) : catalogo.departamentos || [],
+    );
+    llenarSelect(ID, documentosDeRegion(region));
+  }
+  departamentoOnchange(departamento);
+}
+
+/* Municipio: la lista del departamento (Colombia) o del estado (México) elegido */
+function departamentoOnchange(select) {
+  const mexico = regionCliente() === "mexico";
+  const listas = mexico ? MUNICIPIOS_MEXICO_POR_ESTADO : MUNICIPIOS_POR_DEPARTAMENTO;
+  const lista = listas[select.value] || [];
+  if (!sinSeleccion(select) && lista.length === 0) {
+    console.error("No hay municipios para:", select.value);
+  }
+  const anterior = municipio.value;
+  municipio.innerHTML = "";
+  const placeholder = document.createElement("option");
+  placeholder.value = "";
+  placeholder.disabled = true;
+  placeholder.selected = true;
+  placeholder.textContent =
+    lista.length > 0 ? PLACEHOLDER_SELECT : mexico ? "Primero elija el estado" : "Primero elija el departamento";
+  municipio.appendChild(placeholder);
+  for (const nombre of lista) {
+    const option = document.createElement("option");
+    option.value = nombre;
+    option.textContent = nombre;
+    municipio.appendChild(option);
+  }
+  municipio.disabled = lista.length === 0;
+  // Un departamento con un solo municipio (Bogotá D.C.) lo deja elegido
+  if (lista.length === 1) municipio.value = lista[0];
+  else if (lista.includes(anterior)) municipio.value = anterior;
+
+  actualizarMayoristas(select);
+}
+
+/* Mayorista: solo para Distribuidor Autorizado, con los del departamento elegido */
+function actualizarMayoristas(select) {
+  const seccionMayorista = document.getElementById("seccion_mayoristas");
+  if (tipo_cliente.value !== "Distribuidor Autorizado" || sinSeleccion(select)) {
     seccionMayorista.style.display = "none";
+    return;
+  }
+  seccionMayorista.style.display = "";
+  mayorista.innerHTML = "<option disabled selected>Selecciona una opción</option>";
+
+  const mayoristas = mayoristasPorDepartamento
+    .filter((m) => m.departamentos.includes(select.value))
+    .map((m) => m.mayorista);
+
+  if (mayoristas.length === 1) {
+    // Solo uno: queda elegido
+    mayorista.innerHTML = "";
+    const option = document.createElement("option");
+    option.value = mayoristas[0];
+    option.textContent = mayoristas[0];
+    option.selected = true;
+    mayorista.appendChild(option);
+    mayorista.disabled = true;
+  } else {
+    mayorista.disabled = mayoristas.length === 0;
+    mayoristas.forEach((nombre) => {
+      const option = document.createElement("option");
+      option.value = nombre;
+      option.textContent = nombre;
+      mayorista.appendChild(option);
+    });
   }
 }
 
 function tipoClienteOnchange(select) {
-  const valor = select.value;
-
   const seccion = document.getElementById("seccion_cliente_final");
   const nombreFinal = document.getElementById("nombre_cliente_final");
   const docFinal = document.getElementById("documento_cliente_final");
   const correoFinal = document.getElementById("correo_cliente_final");
+  const esTaller = select.value === "Taller de Servicio Autorizado";
 
-  const esTaller = valor === "Taller de Servicio Autorizado";
-  const divexportacions = document.getElementById("exportaciones");
-  const divDepartamento = document.getElementById("Depart");
-  if (select.value == "Mercados Internacionales") {
-    divexportacions.style.display = "";
-    divDepartamento.style.display = "none";
-  } else {
-    divexportacions.style.display = "none";
-    divDepartamento.style.display = "";
-  }
+  aplicarRegion();
 
-  const seccionMayorista = document.getElementById("seccion_mayoristas");
-  if (select.value !== "Distribuidor Autorizado") {
-    seccionMayorista.style.display = "none";
-  }
-  // Mostrar / ocultar
-  seccion.style.display = esTaller ? "flex" : "none"; // o "block" si prefieres
-
+  seccion.style.display = esTaller ? "" : "none";
   // Si NO es taller, limpia valores para no enviar basura
   if (!esTaller) {
     nombreFinal.value = "";
     docFinal.value = "";
     correoFinal.value = "";
   }
-
-  // (Opcional) si quieres que sean requeridos SOLO cuando es taller:
-  nombreFinal.required = esTaller;
-  docFinal.required = esTaller;
-  correoFinal.required = esTaller;
 }
 
+/* Tras radicar: vuelve a ocultar lo que dependía de las opciones elegidas */
+function reiniciarSecciones() {
+  tipoClienteOnchange(tipo_cliente);
+  document.getElementById("divLineaComercial").style.display = "none";
+  document.getElementById("seccion_garantia").style.display = "none";
+  document.getElementById("archivos").style.display = "none";
+  document.getElementById("serialEquipo").style.display = "";
+  document.getElementsByClassName("helpCategoria")[0].style.display = "none";
+}

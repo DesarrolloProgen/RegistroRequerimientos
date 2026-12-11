@@ -14,8 +14,6 @@ window.addEventListener("load", function () {
   const listasCatalogo = {
     categoria: c_requerimiento,
     tipoCliente: tipo_cliente,
-    tipoIdentificacion: ID,
-    linea: linea,
     lineaComercial: linea_comercial,
     equipo: equipos,
   };
@@ -30,7 +28,7 @@ window.addEventListener("load", function () {
     clienteCorreo: () => correo,
     clienteTelefono: () => telefono,
     departamento: () => (esInternacional() ? pais : departamento),
-    ciudad: () => municipio,
+    ciudad: () => (esInternacional() ? ciudad_exterior : municipio),
     direccion: () => direccion,
     linea: () => linea,
     detalle: () => detalle_requerimiento,
@@ -84,7 +82,7 @@ window.addEventListener("load", function () {
   });
 
   function esInternacional() {
-    return tipo_cliente.value == "Mercados Internacionales";
+    return regionCliente() === "exterior";
   }
 
   // Valor de un campo opcional: null si está vacío o sin seleccionar
@@ -110,8 +108,10 @@ window.addEventListener("load", function () {
       clienteNombre: nombre.value.trim(),
       clienteCorreo: correo.value.trim(),
       clienteTelefono: telefono.value.trim(),
+      // Tierragro radica desde México; null = Colombia. Mercados Internacionales manda el país en `departamento`.
+      pais: regionCliente() === "mexico" ? PAIS_MEXICO : null,
       departamento: esInternacional() ? pais.value : departamento.value,
-      ciudad: municipio.value.trim(),
+      ciudad: (esInternacional() ? ciudad_exterior.value : municipio.value).trim(),
       direccion: direccion.value.trim(),
       linea: linea.value,
       detalle: detalle_requerimiento.value.trim(),
@@ -195,9 +195,8 @@ window.addEventListener("load", function () {
     tokenFormulario = null;
     cargarCatalogo();
     form.reset();
-    $(".custom-file-label").each(function (i) {
-      $(this).removeClass("selected").html("Selecciona Archivo No." + (i + 1));
-    });
+    reiniciarSecciones();
+    irAPaso(0, false);
   }
 
   // Sube los archivos uno a uno. Devuelve los que fallaron.
@@ -251,8 +250,8 @@ window.addEventListener("load", function () {
   }
 
   function mostrarExito(numero, correoCliente, fallidos) {
-    document.getElementById("headermensaje").style.background = "#6EF05F";
-    document.getElementById("titulomensaje").innerHTML = "Realizado";
+    estadoMensaje("exito");
+    document.getElementById("titulomensaje").innerHTML = "Solicitud radicada";
     let mensaje =
       "Se realizó correctamente su registro. El número de radicado de su solicitud es: <b>" +
       escaparHtml(numero) +
@@ -327,16 +326,9 @@ window.addEventListener("load", function () {
     for (const [campo, select] of Object.entries(listasCatalogo)) {
       llenarSelect(select, catalogo.opciones[campo] || []);
     }
-    llenarSelect(departamento, catalogo.departamentos || []);
     llenarSelect(pais, catalogo.paises || []);
-    // Línea por defecto del formulario, si sigue vigente en el catálogo
-    if (
-      linea.value === PLACEHOLDER &&
-      (catalogo.opciones.linea || []).includes("RoyalCondor")
-    ) {
-      linea.value = "RoyalCondor";
-      linea.selectedOptions[0].defaultSelected = true;
-    }
+    // Departamentos (o estados de México), municipios y tipos de documento según el tipo de cliente
+    aplicarRegion();
 
     const adjuntos = catalogo.adjuntos;
     if (adjuntos) {
@@ -348,24 +340,5 @@ window.addEventListener("load", function () {
         (adjuntos.tamanoMaximoBytes / 1048576).toLocaleString("es-CO") +
         " MB.";
     }
-  }
-
-  // Llena un select conservando la opción elegida si sigue en la lista
-  function llenarSelect(select, valores) {
-    const actual = select.value;
-    select.innerHTML = "";
-    const placeholder = document.createElement("option");
-    placeholder.textContent = PLACEHOLDER;
-    placeholder.disabled = true;
-    placeholder.defaultSelected = true;
-    placeholder.selected = true;
-    select.appendChild(placeholder);
-    for (const valor of valores) {
-      const option = document.createElement("option");
-      option.value = valor;
-      option.textContent = valor;
-      select.appendChild(option);
-    }
-    if (valores.includes(actual)) select.value = actual;
   }
 });
